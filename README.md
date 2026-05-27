@@ -30,7 +30,7 @@ A single confirmation dialog is shown before anything runs. No password required
 
 ## Installation
 
-1. Download or clone this repo
+1. Download **`FixUnsignedApp.zip`** from the [latest release](../../releases/latest) and unzip it, **or** clone this repo
 2. Move `FixUnsignedApp.app` to `/Applications` or keep it on your Desktop
 3. First launch: right-click → **Open** (to bypass Gatekeeper for *this* utility itself)
 
@@ -47,6 +47,16 @@ FixUnsignedApp.app/
     └── Resources/
         └── AppIcon.icns    # generated with Pillow + iconutil
 ```
+
+## Disclaimer
+
+This tool is provided **as-is**, without warranty of any kind. By using **Fix Unsigned App** or any app signed with it, you accept full responsibility for any consequences. The author takes no responsibility for:
+
+- Damage to your system, data, or files
+- Security risks arising from running unsigned or re-signed applications
+- Any harm caused by apps that were fixed or signed using this utility
+
+Always verify the source and integrity of any application before running it. Use at your own risk.
 
 ## License
 
