@@ -1,0 +1,65 @@
+#!/bin/bash
+# FixUnsignedApp — Fix code signature for unsigned/quarantined macOS apps.
+# Usage: Drop a .app onto this app's icon, or double-click to browse.
+
+# ── Get the target app path ────────────────────────────────────────────────────
+APP_PATH="$1"
+
+if [ -z "$APP_PATH" ]; then
+    APP_PATH=$(osascript \
+        -e 'try' \
+        -e '  POSIX path of (choose file with prompt "Select the .app to fix:" of type {"com.apple.application-bundle"})' \
+        -e 'on error' \
+        -e '  return ""' \
+        -e 'end try')
+fi
+
+# Trim trailing whitespace / slash
+APP_PATH=$(printf '%s' "$APP_PATH" | sed 's/[[:space:]]*$//' | sed 's:/$::')
+
+[ -z "$APP_PATH" ] && exit 0
+
+APP_NAME=$(basename "$APP_PATH")
+
+# ── Confirm ────────────────────────────────────────────────────────────────────
+CONFIRM=$(osascript \
+    -e 'on run argv' \
+    -e '  set n to item 1 of argv' \
+    -e '  button returned of (display dialog "Fix code signature for:\n\n  " & n & "\n\nSteps that will run:\n  1. Strip com.apple.quarantine from all files\n  2. chmod + chflags   (fix permissions & flags)\n  3. codesign --force --deep --sign -" buttons {"Cancel", "Fix It"} default button "Fix It" with icon caution)' \
+    -e 'end run' \
+    -- "$APP_NAME")
+
+[ "$CONFIRM" != "Fix It" ] && exit 0
+
+# ── Run all steps as the current user (no admin needed) ───────────────────────
+# Root via "administrator privileges" loses TCC access to ~/Desktop on macOS 12+
+
+# Step 1: strip com.apple.quarantine recursively (targeted: avoids EPERM on
+#         signature files that block xattr -cr)
+find "$APP_PATH" -exec xattr -d com.apple.quarantine {} \; 2>/dev/null
+
+# Step 2: ensure files are writable and not flagged immutable
+chmod -R u+rwX "$APP_PATH" 2>/dev/null
+chflags -R nouchg "$APP_PATH" 2>/dev/null
+
+# Step 3: re-sign
+SIGN_OUT=$(codesign --force --deep --sign - "$APP_PATH" 2>&1)
+SIGN_EXIT=$?
+
+# ── Result dialog ──────────────────────────────────────────────────────────────
+if [ $SIGN_EXIT -eq 0 ]; then
+    osascript \
+        -e 'on run argv' \
+        -e '  set n to item 1 of argv' \
+        -e '  display dialog "✓ All done!\n\n" & n & " should now launch normally.\n\nIf macOS still blocks it, right-click → Open the first time." buttons {"OK"} default button "OK" with icon note' \
+        -e 'end run' \
+        -- "$APP_NAME"
+else
+    ERR_SHORT=$(printf '%.300s' "$SIGN_OUT")
+    [ ${#SIGN_OUT} -gt 300 ] && ERR_SHORT="$ERR_SHORT…"
+    osascript \
+        -e 'on run argv' \
+        -e '  display dialog "✗ codesign failed:\n\n" & item 1 of argv buttons {"OK"} with icon stop' \
+        -e 'end run' \
+        -- "$ERR_SHORT"
+fi
